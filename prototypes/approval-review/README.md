@@ -38,6 +38,10 @@ When a request is nearly identical to an approved one, the screen leads with onl
 - No backend, no Keyper connection, no gateway or OpenShell. No shared core modules are changed.
 - The demo state selector exists only for the demo. It is not part of a real reviewer screen.
 
+## Loading
+
+Fixtures load asynchronously. Each load gets a sequence number and only the newest one can draw the page, and older fetches are aborted. So switching states quickly, or pressing Reset while a fixture is still loading, always ends on the state you picked last.
+
 ## Accessibility
 
 - Keyboard: Tab reaches the fold-out, Approve, and Deny in order. Enter or Space activates them. After a decision, focus moves to the result.

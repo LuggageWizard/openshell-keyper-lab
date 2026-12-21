@@ -200,22 +200,36 @@ function show(field, value) {
 
 // ---------------------------------------------------------------------------
 // Loading fixtures (in a real system, this is where the page would ask the backend).
-async function loadJSON(path) {
-  const res = await fetch(path);
+async function loadJSON(path, signal) {
+  const res = await fetch(path, { signal });
   if (!res.ok) throw new Error("Could not load " + path);
   return res.json();
 }
 
+// Fixture loads are asynchronous, so a slow older load could finish after a newer
+// one (fast switching, or Reset while a load is running) and overwrite the state
+// the user picked. Each load gets a sequence number; only the newest one may
+// render. Older fetches are also aborted, so they stop early when they can.
+let loadSeq = 0;
+let loadController = null;
+
 async function load(state) {
   const app = document.getElementById("app");
+  const seq = ++loadSeq;
+  if (loadController) loadController.abort();
+  const controller = new AbortController();
+  loadController = controller;
+  app.setAttribute("aria-busy", "true");
   try {
-    const request = await loadJSON(`fixtures/req-0042-${state}.json`);
+    const request = await loadJSON(`fixtures/req-0042-${state}.json`, controller.signal);
     const original = request.replaces_approval
-      ? await loadJSON(`fixtures/${request.replaces_approval}.json`)
+      ? await loadJSON(`fixtures/${request.replaces_approval}.json`, controller.signal)
       : null;
+    if (seq !== loadSeq) return; // a newer load started: drop this stale result
     current = { request, original, mockDecision: false };
     render();
   } catch (err) {
+    if (seq !== loadSeq) return; // stale or aborted load: ignore it, don't show an error
     app.replaceChildren(el("div", { class: "error" },
       el("strong", { text: "Couldn't load the fixture files. " }),
       "Browsers block local files opened directly. In this folder, run ",
@@ -223,6 +237,8 @@ async function load(state) {
       " and open ",
       el("code", { text: "http://localhost:8000" }),
       "."));
+  } finally {
+    if (seq === loadSeq) app.removeAttribute("aria-busy");
   }
 }
 
